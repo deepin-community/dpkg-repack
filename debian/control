@@ -3,14 +3,16 @@ Section: admin
 Priority: optional
 Maintainer: Dpkg Developers <debian-dpkg@lists.debian.org>
 Uploaders: Guillem Jover <guillem@debian.org>
-Standards-Version: 4.6.0
 Vcs-Browser: https://git.dpkg.org/cgit/dpkg/dpkg-repack.git
 Vcs-Git: https://git.dpkg.org/git/dpkg/dpkg-repack.git
 Homepage: https://wiki.debian.org/Teams/Dpkg
+Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Build-Depends:
  debhelper-compat (= 13),
+ debhelper (>= 13.10),
  libtest-strict-perl <!nocheck>,
+ libtest-perl-critic-perl <pkg.dpkg-repack.author-tests>,
 
 Package: dpkg-repack
 Architecture: all
@@ -18,6 +20,8 @@ Multi-Arch: foreign
 Depends:
  ${misc:Depends},
  ${perl:Depends},
+# Needed for dpkg-query --root support.
+ dpkg (>= 1.21.0),
  libdpkg-perl,
 Suggests:
  fakeroot,

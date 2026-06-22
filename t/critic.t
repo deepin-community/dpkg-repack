@@ -20,11 +20,11 @@ use Test::More;
 
 plan skip_all => 'author test' if not $ENV{AUTHOR_TESTING};
 
-eval qq{
+eval q{
     use Test::Perl::Critic;
     1;
 } or do {
-    plan skip_all => "requires module Test::Perl::Critic";
+    plan skip_all => 'requires module Test::Perl::Critic';
 };
 
 my @policies = qw(
@@ -46,6 +46,7 @@ my @policies = qw(
     ClassHierarchies::ProhibitExplicitISA
     ClassHierarchies::ProhibitOneArgBless
     CodeLayout::ProhibitHardTabs
+    CodeLayout::ProhibitParensWithBuiltins
     CodeLayout::ProhibitQuotedWordLists
     CodeLayout::ProhibitTrailingWhitespace
     CodeLayout::RequireConsistentNewlines
@@ -63,6 +64,7 @@ my @policies = qw(
     InputOutput::ProhibitReadlineInForLoop
     InputOutput::ProhibitTwoArgOpen
     InputOutput::RequireBracedFileHandleWithPrint
+    InputOutput::RequireCheckedClose
     InputOutput::RequireCheckedOpen
     InputOutput::RequireEncodingWithUTF8Layer
     Miscellanea::ProhibitFormats
@@ -75,7 +77,9 @@ my @policies = qw(
     Modules::RequireEndWithOne
     Modules::RequireExplicitPackage
     Modules::RequireFilenameMatchesPackage
+    NamingConventions::Capitalization
     Objects::ProhibitIndirectSyntax
+    RegularExpressions::ProhibitEscapedMetacharacters
     RegularExpressions::ProhibitSingleCharAlternation
     RegularExpressions::ProhibitUnusedCapture
     RegularExpressions::ProhibitUnusualDelimiters
@@ -95,10 +99,13 @@ my @policies = qw(
     TestingAndDebugging::RequireUseWarnings
     ValuesAndExpressions::ProhibitCommaSeparatedStatements
     ValuesAndExpressions::ProhibitComplexVersion
+    ValuesAndExpressions::ProhibitEmptyQuotes
     ValuesAndExpressions::ProhibitInterpolationOfLiterals
     ValuesAndExpressions::ProhibitLongChainsOfMethodCalls
+    ValuesAndExpressions::ProhibitMagicNumbers
     ValuesAndExpressions::ProhibitMismatchedOperators
     ValuesAndExpressions::ProhibitMixedBooleanOperators
+    ValuesAndExpressions::ProhibitNoisyQuotes
     ValuesAndExpressions::ProhibitQuotesAsQuotelikeOperatorDelimiters
     ValuesAndExpressions::ProhibitSpecialLiteralHeredocTerminator
     ValuesAndExpressions::ProhibitVersionStrings
@@ -124,7 +131,7 @@ Test::Perl::Critic->import(
     -only => 1,
 );
 
-my @files = qw(dpkg-repack);
+my @files = qw(dpkg-repack.pl);
 
 plan tests => scalar @files;
 

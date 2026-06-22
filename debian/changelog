@@ -1,3 +1,82 @@
+dpkg-repack (1.54) unstable; urgency=medium
+
+  * Fix Conffiles field regex.
+
+ -- Guillem Jover <guillem@debian.org>  Wed, 25 Sep 2024 03:59:06 +0200
+
+dpkg-repack (1.53) unstable; urgency=medium
+
+  * Build system:
+    - Rename test target to check.
+    - Pass -j to prove if DEB_BUILD_OPTIONS contains parallel=%.
+    - Add an explicit authorcheck target.
+  * Code internals:
+    - Use parenthesis for non-builtin functions.
+    - Do not use parenthesis for builtin functions.
+    - Use m{} instead of // or m//.
+    - Use character classes instead of escaping metacharacters.
+    - Rename functions to decapitalize them and use more clear names.
+    - Use q{} instead of ''.
+    - Check close() return value.
+    - Use q{} instead of '' for noisy quotes.
+    - Update copyright years.
+  * Packaging:
+    - Switch to Standards-Version 4.7.0 (no changed needed).
+    - Wrap and sort tests control file.
+  * Test suite:
+    - Do not interpolate literals.
+    - Allow octal literals.
+    - Disable perlcritic ErrorHandling::RequireCheckingReturnValueOfEval.
+
+ -- Guillem Jover <guillem@debian.org>  Tue, 24 Sep 2024 19:56:56 +0200
+
+dpkg-repack (1.52) unstable; urgency=medium
+
+  * Documentation:
+    - Clarify description in README.
+    - Update copyright years.
+  * Code internals:
+    - Add missing semicolon after statement.
+  * Packaging:
+    - Switch to Standards-Version 4.6.2 (no changed needed).
+    - Do not trim debian/changelog.
+
+ -- Guillem Jover <guillem@debian.org>  Sat, 07 Jan 2023 23:40:57 +0100
+
+dpkg-repack (1.51) unstable; urgency=medium
+
+  * Show the command to rebuild the .deb in more places.
+    Thanks to Paul Wise <pabs@debian.org>. Closes: #1020320
+  * Documentation:
+    - Refer to the main git repository as primary.
+    - Switch URLs from http:// to https://.
+    - Use a single clone and browsing URL for the source tree.
+    - Use deb.debian.org instead of ftp.debian.org for source archive.
+  * Build system:
+    - Fix build-profile in gitlab-ci.yml file.
+
+ -- Guillem Jover <guillem@debian.org>  Tue, 04 Oct 2022 03:54:04 +0200
+
+dpkg-repack (1.50) unstable; urgency=medium
+
+  * Packaging:
+    - Replace experimental usage of «/» in build profile. Closes: #1003814
+    - Add missing «pkg.» namespace for local build profile.
+
+ -- Guillem Jover <guillem@debian.org>  Sun, 16 Jan 2022 12:31:45 +0100
+
+dpkg-repack (1.49) unstable; urgency=medium
+
+  * Switch to use dpkg-query with its new --root support.
+  * Build system:
+    - Add a new gitlab-ci.yml file.
+    - Move build system from debian/rules to an actual Makefile.
+    - Replace the program version at install time.
+  * Packaging:
+    - Add author test dependencies under a build-profile.
+
+ -- Guillem Jover <guillem@debian.org>  Sat, 15 Jan 2022 22:24:49 +0100
+
 dpkg-repack (1.48) unstable; urgency=medium
 
   * Fix and call cmp_listfile in autopkgtest.
