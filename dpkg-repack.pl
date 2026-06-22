@@ -3,7 +3,7 @@
 # dpkg-repack puts humpty-dumpty back together again.
 #
 # Copyright © 1996-2006 Joey Hess <joeyh@debian.org>
-# Copyright © 2012, 2014-2021 Guillem Jover <guillem@debian.org>
+# Copyright © 2012-2024 Guillem Jover <guillem@debian.org>
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -31,19 +31,19 @@ use Dpkg::Control;
 use Dpkg::Control::Fields;
 use Getopt::Long qw(:config posix_default bundling_values no_ignore_case);
 
-my $VERSION = '1.48';
+my $VERSION = 'x.y';
 
 my $rootdir;
 my $arch;
 my @deb_options;
 my $generate;
-my $tags = '';
+my $tags = q{};
 my %tag = (
     description => 1,
     version => 0,
 );
 
-sub Syntax {
+sub usage {
     print { *STDERR } <<'USAGE';
 Usage: dpkg-repack [<option>...] <package-name>...
 
@@ -51,6 +51,7 @@ Options:
       --root=<dir>      Take package from filesystem rooted on <dir>.
       --arch=<arch>     Force the package to be built for architecture <arch>.
       --generate        Generate build directory but do not build deb.
+                          To build use: "dpkg-deb --build dpkg-repack.../ .".
       --tag=<type>      Tag the package as being repackaged.
                           Types: none, description, version, all.
   -d, --deb-option=<option>
@@ -62,24 +63,24 @@ Options:
 USAGE
 }
 
-sub Version {
+sub version {
     print 'dpkg-repack ' . $VERSION . "\n";
 }
 
 # Run a system command, and print an error message if it fails.
-sub SafeSystem {
+sub safe_system {
     my (@command) = @_;
 
     spawn(exec => [ @command ], wait_child => 1);
 }
 
-sub SafeChmod {
+sub safe_chmod {
     my ($dir, $perms) = @_;
 
     chmod $perms, $dir or syserr("cannot change permissions on '$dir'");
 }
 
-sub SafeChown {
+sub safe_chown {
     my ($uid, $gid, @pathnames) = @_;
 
     my $nr = chown $uid, $gid, @pathnames;
@@ -89,16 +90,16 @@ sub SafeChown {
 }
 
 # Make the passed directory, print an error message if it fails.
-sub SafeMkdir {
+sub safe_mkdir {
     my ($dir, $perms) = @_;
 
     mkdir $dir, $perms or syserr("cannot make directory '$dir'");
     # mkdir doesn't do sticky bits and suidness.
-    SafeChmod($dir, $perms);
+    safe_chmod($dir, $perms);
 }
 
 # This makes the directories we will rebuild the package in.
-sub Make_Dirs {
+sub make_deb_dirs {
     my $pkgname = shift;
     my %opts = (
         TEMPLATE => "dpkg-repack.$pkgname.XXXXXX",
@@ -106,25 +107,25 @@ sub Make_Dirs {
     );
 
     my $dir = File::Temp->newdir(%opts);
-    SafeChmod($dir, 0755);
-    SafeMkdir("$dir/DEBIAN", 0755);
+    safe_chmod($dir, 0755);
+    safe_mkdir("$dir/DEBIAN", 0755);
 
     return $dir;
 }
 
 # Get package control file via dpkg -s.
-sub Extract_Status {
+sub extract_status {
     my $pkgname = shift;
 
     my $inst = Dpkg::Control->new(type => CTRL_FILE_STATUS);
 
     my $fh;
-    my @cmd = ('dpkg', "--root=$rootdir/", '-s', $pkgname);
+    my @cmd = ('dpkg-query', "--root=$rootdir/", '-s', $pkgname);
     my $pid = spawn(exec => \@cmd, to_pipe => \$fh);
     $inst->parse($fh, "dpkg status for $pkgname");
     wait_child($pid, cmdline => "@cmd");
 
-    if ($inst->{Status} !~ m/^\S+\s+\S+\s+installed$/) {
+    if ($inst->{Status} !~ m{^\S+\s+\S+\s+installed$}) {
         error("package $pkgname is not fully installed: $inst->{Status}");
     }
 
@@ -132,7 +133,7 @@ sub Extract_Status {
 }
 
 # Install the control file from the installed package control information.
-sub Install_Control {
+sub make_control_file {
     my ($build_dir, $inst) = @_;
 
     my $ctrl = Dpkg::Control->new(type => CTRL_PKG_DEB);
@@ -157,16 +158,16 @@ sub Install_Control {
     }
 
     $ctrl->save("$build_dir/DEBIAN/control");
-    SafeChown(0, 0, "$build_dir/DEBIAN/control");
+    safe_chown(0, 0, "$build_dir/DEBIAN/control");
 }
 
 # Install all the files in the DEBIAN directory. (Except control file and
 # file list file.)
-sub Install_DEBIAN {
+sub populate_deb_ctrl {
     my ($pkgname, $build_dir, $inst, @conffiles) = @_;
 
     my $fh;
-    my @cmd = ('dpkg-query', "--admindir=$rootdir/var/lib/dpkg",
+    my @cmd = ('dpkg-query', "--root=$rootdir/",
                              '--control-path', $pkgname);
     my $pid = spawn(exec => \@cmd, to_pipe => \$fh);
 
@@ -179,8 +180,8 @@ sub Install_DEBIAN {
     wait_child($pid, cmdline => "@cmd");
 
     foreach my $fn (@control_files) {
-        my ($basename) = $fn =~ m/^.*\.(.*?)$/;
-        SafeSystem 'cp', '-p', $fn, "$build_dir/DEBIAN/$basename";
+        my ($basename) = $fn =~ m{^.*[.](.*?)$};
+        safe_system('cp', '-p', $fn, "$build_dir/DEBIAN/$basename");
     }
 
     # Conffiles have to be handled specially, because dpkg-query --control-path
@@ -192,16 +193,17 @@ sub Install_DEBIAN {
         foreach (@conffiles) {
             print { $out_fh } "$_\n";
         }
-        close $out_fh;
-        SafeChown(0, 0, "$build_dir/DEBIAN/conffiles");
+        close $out_fh
+            or error("cannot write conffiles: $!");
+        safe_chown(0, 0, "$build_dir/DEBIAN/conffiles");
     }
 
-    Install_Control($build_dir, $inst);
+    make_control_file($build_dir, $inst);
 }
 
 # This looks at the list of files in this package, and places them
 # all on the directory tree.
-sub Install_Files {
+sub populate_deb_fsys {
     my ($pkgname, $build_dir, $inst) = @_;
 
     # There are two types of conffiles. Obsolete conffiles should be
@@ -209,12 +211,12 @@ sub Install_Files {
     my @conffiles = ();
     my @obsolete_conffiles;
     my @removing_conffiles;
-    foreach my $line (split /\n/, $inst->{Conffiles} // '') {
-        if ($line =~ /^(.*)\s+(\S+)\s+obsolete$/) {
+    foreach my $line (split m{\n}, $inst->{Conffiles} // q{}) {
+        if ($line =~ m{^(.*)\s+(\S+)\s+obsolete$}) {
             push @obsolete_conffiles, $1;
-        } elsif ($line =~ /^(.*)\s+(\S+)\s+remove-on-upgrade$/) {
-            push @removing_conffiles, $1
-        } elsif ($line =~ /^(.*)\s+(\S+)$/) {
+        } elsif ($line =~ m{^(.*)\s+(\S+)\s+remove-on-upgrade$}) {
+            push @removing_conffiles, $1;
+        } elsif ($line =~ m{^(.*)\s+(\S+)$}) {
             push @conffiles, $1;
         }
     }
@@ -224,9 +226,9 @@ sub Install_Files {
     # of the command (for diversions, below) it's important to make sure
     # it runs with English language output.
     my $filelist;
-    spawn(exec => [ 'dpkg', "--root=$rootdir/", '-L', $pkgname ],
+    spawn(exec => [ 'dpkg-query', "--root=$rootdir/", '-L', $pkgname ],
           env => { LC_ALL => 'C' }, to_string => \$filelist, wait_child => 1);
-    my @filelist = split /\n/, $filelist;
+    my @filelist = split m{\n}, $filelist;
 
     # Set up a hash for easy lookups.
     my %filelist = map { $_ => 1 } @filelist;
@@ -239,12 +241,12 @@ sub Install_Files {
         # parse those (ugly), to find out where the file was diverted to,
         # and use the diverted file.
         if (defined $filelist[$x + 1] &&
-            ($filelist[$x + 1] =~ m/locally diverted to: (.*)/ ||
-             $filelist[$x + 1] =~ m/diverted by .*? to: (.*)/)) {
+            ($filelist[$x + 1] =~ m{locally diverted to: (.*)} ||
+             $filelist[$x + 1] =~ m{diverted by .*? to: (.*)})) {
             $fn = "$rootdir/$1";
             # Skip over that line.
             $x++;
-        } elsif ($origfn =~ m/package diverts others to: (.*)/) {
+        } elsif ($origfn =~ m{package diverts others to: (.*)}) {
             # Not a file at all, skip over it.
             next;
         } else {
@@ -263,8 +265,8 @@ sub Install_Files {
         if (!-e $fn && !-l $fn) {
             warning("cannot find file '$fn'") if none { $_ eq $fn } @conffiles;
         } elsif ((-d $fn and not -l $fn) or
-                 (-d $fn and -l $fn and not $filelist{readlink($fn)} and
-                  ($x + 1 <= $#filelist and $filelist[$x + 1] =~ m/^\Q$origfn\E\//))) {
+                 (-d $fn and -l $fn and not $filelist{readlink $fn} and
+                  ($x + 1 <= $#filelist and $filelist[$x + 1] =~ m{^\Q$origfn\E/}))) {
             # If the package contains a file, that locally looks like a symlink
             # pointing to a directory that is not in the package, then change
             # it to a real directory in the repacked package. This assumes
@@ -279,45 +281,47 @@ sub Install_Files {
             # We rely on the order of the filelist listing parent directories
             # first, and then their contents. There has to be a better way to
             # do this!
-            my $f = '';
-            foreach my $dir (split(m/\/+/, $origfn)) {
+            my $f = q{};
+            foreach my $dir (split m{/+}, $origfn) {
                 $f .= "/$dir";
                 next if -d "$build_dir/$f";
                 my $st = stat "$rootdir/$f";
-                SafeMkdir "$build_dir/$f", $st->mode;
-                chown($st->uid, $st->gid, "$build_dir/$f");
+                safe_mkdir("$build_dir/$f", $st->mode);
+                chown $st->uid, $st->gid, "$build_dir/$f";
             }
         } elsif (-p $fn) {
             # Copy a named pipe with cp -a.
-            SafeSystem 'cp', '-a', $fn, "$build_dir/$origfn";
+            safe_system('cp', '-a', $fn, "$build_dir/$origfn");
         } else {
-            SafeSystem 'cp', '-pd', $fn, "$build_dir/$origfn";
+            safe_system('cp', '-pd', $fn, "$build_dir/$origfn");
         }
     }
 
     return @conffiles;
 }
 
-sub Archive_Package {
+sub archive_package {
     my $pkgname = shift;
 
-    my $inst = Extract_Status($pkgname);
+    my $inst = extract_status($pkgname);
 
     # If the umask is set wrong, the directories will end up with the wrong
     # perms. (Is this still needed?)
     umask 022;
 
     # Generate the directory tree.
-    my $build_dir = Make_Dirs($pkgname);
-    my @conffiles = Install_Files($pkgname, $build_dir, $inst);
-    Install_DEBIAN($pkgname, $build_dir, $inst, @conffiles);
+    my $build_dir = make_deb_dirs($pkgname);
+    my @conffiles = populate_deb_fsys($pkgname, $build_dir, $inst);
+    populate_deb_ctrl($pkgname, $build_dir, $inst, @conffiles);
 
     # Do we need to create the binary packages?
+    my @cmd = ('dpkg-deb', @deb_options, '--build', $build_dir, q{.});
     if ($generate) {
         info("created $build_dir for $pkgname");
+        info("to build use: \"@cmd\"");
     } else {
         # Let dpkg-deb do its magic.
-        SafeSystem('dpkg-deb', @deb_options, '--build', $build_dir, '.');
+        safe_system(@cmd);
     }
 }
 
@@ -334,19 +338,19 @@ if (exists $ENV{FAKED_MODE} && $ENV{FAKED_MODE} ne 'unknown-is-real') {
 }
 
 # Parse parameters.
-$rootdir = '';
+$rootdir = q{};
 my $ret = GetOptions(
     'root|r=s', \$rootdir,
     'arch|a=s', \$arch,
     'deb-option|d=s@', \@deb_options,
     'generate|g' , \$generate,
     'tag=s', \$tags,
-    'help|?', sub { Syntax(); exit 0; },
-    'version', sub { Version(); exit 0; },
+    'help|?', sub { usage(); exit 0; },
+    'version', sub { version(); exit 0; },
 );
 
 # Handle metadata tagging.
-foreach my $type (split /,/, $tags) {
+foreach my $type (split m{,}, $tags) {
     if ($type eq 'none') {
         $tag{$_} = 0 foreach (keys %tag);
     } elsif ($type eq 'all') {
@@ -359,16 +363,16 @@ foreach my $type (split /,/, $tags) {
 }
 
 if (not @ARGV or not $ret) {
-    Syntax();
+    usage();
     exit 1;
 }
 
 foreach my $pkgname (@ARGV) {
     eval {
-        Archive_Package($pkgname);
+        archive_package($pkgname);
         1;
     } or do {
-        print { \*STDERR } "$@";
+        print { \*STDERR } qq{$@};
         warning("problems found processing $pkgname, the package may be broken");
     };
 }
